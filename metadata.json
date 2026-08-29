@@ -1,0 +1,6 @@
+{
+  "name": "FAQBot",
+  "description": "Local & On-Premise Enterprise AI Knowledge Assistant with Ollama, Qdrant, RAG anti-hallucination, and RBAC",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
