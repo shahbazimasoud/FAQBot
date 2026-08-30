@@ -17,7 +17,7 @@ NC='\033[0m' # No Color
 
 echo -e "${CYAN}${BOLD}"
 echo "================================================================================"
-echo "      FAQBot — Enterprise Local/On-Premise AI Knowledge Assistant Setup"
+echo "      FAQBot v1.2.0 — Enterprise Local AI Knowledge Assistant Setup"
 echo "================================================================================"
 echo -e "${NC}"
 
@@ -39,14 +39,15 @@ TAR_URL="https://github.com/shahbazimasoud/FAQBot/archive/refs/heads/master.tar.
 
 if [ ! -f "docker-compose.yml" ]; then
     echo -e "${BLUE}[+] FAQBot repository files not found in current directory.${NC}"
-    echo -e "${BLUE}[+] Downloading FAQBot project files into ./FAQBot...${NC}"
+    echo -e "${BLUE}[+] Downloading latest FAQBot project files into ./FAQBot...${NC}"
     if command -v git &> /dev/null; then
         if [ ! -d "FAQBot" ]; then
             git clone -b master "$REPO_URL" FAQBot
             cd FAQBot
         else
             cd FAQBot
-            git pull origin master 2>/dev/null || true
+            git fetch origin master 2>/dev/null || true
+            git reset --hard origin/master 2>/dev/null || true
         fi
     else
         mkdir -p FAQBot && cd FAQBot
@@ -56,8 +57,9 @@ if [ ! -f "docker-compose.yml" ]; then
     echo ""
 else
     if [ -d ".git" ] && command -v git &> /dev/null; then
-        echo -e "${BLUE}[+] Pulling latest repository updates...${NC}"
-        git pull origin master 2>/dev/null || true
+        echo -e "${BLUE}[+] Synchronizing with latest master branch updates...${NC}"
+        git fetch origin master 2>/dev/null || true
+        git reset --hard origin/master 2>/dev/null || true
     fi
 fi
 
@@ -356,8 +358,11 @@ $DOCKER_COMPOSE_CMD down 2>/dev/null || true
 echo -e "${BLUE}[+] Pulling Docker images...${NC}"
 $DOCKER_COMPOSE_CMD pull --ignore-pull-failures || true
 
-$DOCKER_COMPOSE_CMD build
-$DOCKER_COMPOSE_CMD up -d
+echo -e "${BLUE}[+] Building latest Frontend & Backend containers (no-cache)...${NC}"
+$DOCKER_COMPOSE_CMD build --no-cache frontend
+$DOCKER_COMPOSE_CMD build backend worker
+
+$DOCKER_COMPOSE_CMD up -d --force-recreate --remove-orphans
 
 echo -e "${BLUE}[+] Waiting for backend and database services to initialize (12s)...${NC}"
 sleep 12
@@ -375,11 +380,13 @@ $DOCKER_COMPOSE_CMD exec -T backend python -m app.db.seed || true
 
 echo ""
 echo -e "${GREEN}${BOLD}================================================================================${NC}"
-echo -e "${GREEN}${BOLD}  FAQBot Enterprise Platform has been successfully deployed!${NC}"
+echo -e "${GREEN}${BOLD}  FAQBot v1.2.0 Platform has been successfully deployed!${NC}"
 echo -e "${GREEN}${BOLD}================================================================================${NC}"
 echo ""
 echo -e "Access your Admin Panel at:"
 echo -e "  ${CYAN}${BOLD}https://${PANEL_HOST}:${PANEL_PORT}${NC}"
+echo ""
+echo -e "${YELLOW}Notice: If you previously opened the panel, please do a Hard Refresh (Ctrl + F5 or Cmd + Shift + R) in your browser.${NC}"
 echo ""
 echo -e "Administrator Credentials:"
 echo -e "  Username : ${BOLD}${OWNER_USER}${NC}"
