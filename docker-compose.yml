@@ -1,4 +1,4 @@
-version: '3.8'
+version: '3.3'
 
 services:
   # --------------------------------------------------------------------------
@@ -45,31 +45,27 @@ services:
     restart: unless-stopped
     environment:
       - APP_ENV=production
-      - LOCAL_ONLY_MODE=${LOCAL_ONLY_MODE}
+      - LOCAL_ONLY_MODE=${LOCAL_ONLY_MODE:-true}
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       - QDRANT_URL=http://qdrant:6333
       - REDIS_URL=redis://redis:6379/0
       - OLLAMA_URL=http://ollama:11434
-      - OLLAMA_MODEL=${OLLAMA_MODEL}
-      - EMBEDDING_MODEL=${EMBEDDING_MODEL}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:7b}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
       - STORAGE_PATH=/opt/documents
       - SECRET_KEY=${SECRET_KEY}
       - JWT_SECRET=${JWT_SECRET}
       - SESSION_SECRET=${SESSION_SECRET}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     volumes:
       - /opt/documents:/opt/documents
       - static_widget:/app/static_widget
     depends_on:
-      postgres:
-        condition: service_healthy
-      qdrant:
-        condition: service_started
-      redis:
-        condition: service_started
-      ollama:
-        condition: service_started
+      - postgres
+      - qdrant
+      - redis
+      - ollama
     networks:
       - faqbot_net
 

@@ -221,9 +221,39 @@ install_docker_compose_v2() {
         ARCH="armv7"
     fi
 
-    # 1. Try installing docker-compose-plugin via package manager first (standard on modern Linux)
+    # 1. Download standalone Docker Compose v2 binary with robust mirrors
+    local COMPOSE_VERSION="v2.24.5"
+    local URLS=(
+        "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
+        "https://ghproxy.net/https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
+        "https://mirror.ghproxy.com/https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
+        "https://gh-proxy.com/https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
+    )
+    local TMP_BIN="/tmp/docker-compose-v2-bin"
+
+    for URL in "${URLS[@]}"; do
+        $SUDO_PREFIX rm -f "$TMP_BIN"
+        if curl -fsSL --connect-timeout 6 --max-time 25 "$URL" -o "$TMP_BIN" 2>/dev/null && [ -s "$TMP_BIN" ]; then
+            chmod +x "$TMP_BIN"
+            if "$TMP_BIN" version &> /dev/null 2>&1; then
+                $SUDO_PREFIX mkdir -p /usr/local/bin /usr/bin /usr/local/lib/docker/cli-plugins /usr/lib/docker/cli-plugins /usr/libexec/docker/cli-plugins ~/.docker/cli-plugins 2>/dev/null || true
+                $SUDO_PREFIX cp -f "$TMP_BIN" /usr/local/bin/docker-compose
+                $SUDO_PREFIX cp -f "$TMP_BIN" /usr/bin/docker-compose
+                $SUDO_PREFIX chmod +x /usr/local/bin/docker-compose /usr/bin/docker-compose
+                $SUDO_PREFIX cp -f "$TMP_BIN" /usr/local/lib/docker/cli-plugins/docker-compose 2>/dev/null || true
+                $SUDO_PREFIX cp -f "$TMP_BIN" /usr/lib/docker/cli-plugins/docker-compose 2>/dev/null || true
+                $SUDO_PREFIX cp -f "$TMP_BIN" /usr/libexec/docker/cli-plugins/docker-compose 2>/dev/null || true
+                cp -f "$TMP_BIN" ~/.docker/cli-plugins/docker-compose 2>/dev/null || true
+                rm -f "$TMP_BIN"
+                echo -e "${GREEN}✓ Docker Compose v2 binary successfully installed.${NC}"
+                return 0
+            fi
+        fi
+    done
+    rm -f "$TMP_BIN"
+
+    # 2. Try installing docker-compose-plugin via package manager
     if command -v apt-get &> /dev/null; then
-        $SUDO_PREFIX apt-get update -y 2>/dev/null || true
         $SUDO_PREFIX apt-get install -y docker-compose-plugin 2>/dev/null || true
     elif command -v dnf &> /dev/null; then
         $SUDO_PREFIX dnf install -y docker-compose-plugin 2>/dev/null || true
@@ -235,43 +265,14 @@ install_docker_compose_v2() {
         echo -e "${GREEN}✓ Docker Compose v2 plugin is ready.${NC}"
         return 0
     fi
-
-    # 2. Download standalone Docker Compose v2 binary with mirror fallback
-    local COMPOSE_VERSION="v2.24.5"
-    local URLS=(
-        "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
-        "https://ghproxy.net/https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
-        "https://mirror.ghproxy.com/https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
-    )
-    local TMP_BIN="/tmp/docker-compose-v2-bin"
-
-    for URL in "${URLS[@]}"; do
-        $SUDO_PREFIX rm -f "$TMP_BIN"
-        if curl -fsSL --connect-timeout 8 --max-time 30 "$URL" -o "$TMP_BIN" 2>/dev/null && [ -s "$TMP_BIN" ]; then
-            chmod +x "$TMP_BIN"
-            if "$TMP_BIN" version &> /dev/null 2>&1; then
-                $SUDO_PREFIX mkdir -p /usr/local/bin /usr/local/lib/docker/cli-plugins /usr/lib/docker/cli-plugins /usr/libexec/docker/cli-plugins ~/.docker/cli-plugins 2>/dev/null || true
-                $SUDO_PREFIX cp "$TMP_BIN" /usr/local/bin/docker-compose
-                $SUDO_PREFIX chmod +x /usr/local/bin/docker-compose
-                $SUDO_PREFIX cp "$TMP_BIN" /usr/local/lib/docker/cli-plugins/docker-compose 2>/dev/null || true
-                $SUDO_PREFIX cp "$TMP_BIN" /usr/lib/docker/cli-plugins/docker-compose 2>/dev/null || true
-                $SUDO_PREFIX cp "$TMP_BIN" /usr/libexec/docker/cli-plugins/docker-compose 2>/dev/null || true
-                cp "$TMP_BIN" ~/.docker/cli-plugins/docker-compose 2>/dev/null || true
-                rm -f "$TMP_BIN"
-                echo -e "${GREEN}✓ Docker Compose v2 binary successfully installed.${NC}"
-                return 0
-            fi
-        fi
-    done
-    rm -f "$TMP_BIN"
 }
 
 # Determine Docker Compose Command (must be modern v2)
 is_compose_v2() {
     local cmd="$1"
     local ver
-    ver=$($cmd version 2>/dev/null || true)
-    if [[ "$ver" == *"v2"* ]] || [[ "$ver" == *"version 2."* ]] || [[ "$ver" == *"Docker Compose version v2"* ]]; then
+    ver=$($cmd version 2>&1 || true)
+    if [[ "$ver" == *"v2"* ]] || [[ "$ver" == *"version 2."* ]] || [[ "$ver" == *"Docker Compose version v2"* ]] || [[ "$ver" == *"Docker Compose version 2."* ]]; then
         return 0
     fi
     return 1
@@ -289,6 +290,10 @@ else
     install_docker_compose_v2
     if $SUDO_PREFIX docker compose version &> /dev/null 2>&1; then
         DOCKER_COMPOSE_CMD="$SUDO_PREFIX docker compose"
+    elif command -v docker-compose &> /dev/null && is_compose_v2 "docker-compose"; then
+        DOCKER_COMPOSE_CMD="docker-compose"
+    elif $SUDO_PREFIX command -v docker-compose &> /dev/null && is_compose_v2 "$SUDO_PREFIX docker-compose"; then
+        DOCKER_COMPOSE_CMD="$SUDO_PREFIX docker-compose"
     elif $SUDO_PREFIX command -v docker-compose &> /dev/null && $SUDO_PREFIX docker-compose version &> /dev/null 2>&1; then
         DOCKER_COMPOSE_CMD="$SUDO_PREFIX docker-compose"
     elif command -v docker-compose &> /dev/null && docker-compose version &> /dev/null 2>&1; then
@@ -374,6 +379,9 @@ INITIAL_OWNER_PASSWORD=${OWNER_PASS}
 
 WIDGET_ALLOWED_ORIGINS=https://${PANEL_HOST}:${PANEL_PORT},http://${PANEL_HOST}:${PANEL_PORT}
 RATE_LIMIT_PER_MINUTE=60
+
+OPENAI_API_KEY=
+GEMINI_API_KEY=
 EOF
 
 echo -e "${GREEN}✓ .env configuration generated.${NC}"
